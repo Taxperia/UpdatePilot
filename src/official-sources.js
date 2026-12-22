@@ -95,6 +95,11 @@ class OfficialSources {
     return { provider, latest: version, latest_url: rel.url, source_name: 'Yayıncının resmi GitHub Releases deposu', source_url: 'https://github.com/' + repo,
       asset: pickAsset(rel.assets || [], arch) };
   }
+  async checksum(url, filename) {
+    const sums = await (await this.response(url)).text();
+    const hash = sums.split(/\r?\n/).map(line => line.match(/^([a-f0-9]{64})\s+\*?(.+)$/i)).find(m => m?.[2] === filename)?.[1];
+    return hash ? 'sha256:' + hash : '';
+  }
   async asset(row, track = 'latest') {
     const info = row.official_data;
     if (!info) throw new Error('Resmi sürüm doğrulanmamış. Önce kontrol edin.');
@@ -106,10 +111,9 @@ class OfficialSources {
       if (!format) throw new Error('Seçilen Node.js sürümünde bu mimari için Windows yükleyicisi yok.');
       const filename = `node-v${channel.version}-${format === 'msi' ? arch : 'win-' + arch}.${format}`;
       const base = `https://nodejs.org/dist/v${channel.version}/`;
-      const sums = await (await this.response(base + 'SHASUMS256.txt')).text();
-      const hash = sums.split(/\r?\n/).map(line => line.match(/^([a-f0-9]{64})\s+\*?(.+)$/i)).find(m => m?.[2] === filename)?.[1];
-      if (!hash) throw new Error('Node.js yükleyicisinin resmi SHA-256 özeti bulunamadı.');
-      return { url: base + filename, name: filename, digest: 'sha256:' + hash, version: channel.version };
+      const digest = await this.checksum(base + 'SHASUMS256.txt', filename);
+      if (!digest) throw new Error('Node.js yükleyicisinin resmi SHA-256 özeti bulunamadı.');
+      return { url: base + filename, name: filename, digest, version: channel.version };
     }
     if (track !== 'latest') throw new Error('Bu uygulamada farklı sürüm kanalı yok.');
     if (info.provider === 'firefox') {
@@ -117,7 +121,10 @@ class OfficialSources {
       const platform = arch === 'x86' ? 'win32' : arch === 'arm64' ? 'win64-aarch64' : 'win64';
       const version = info.latest + (info.esr ? 'esr' : '');
       const filename = 'Firefox Setup ' + info.latest + (info.esr ? 'esr' : '') + '.exe';
-      return { url: `https://archive.mozilla.org/pub/firefox/releases/${version}/${platform}/${locale}/${encodeURIComponent(filename)}`, name: filename, version: info.latest };
+      const base = `https://archive.mozilla.org/pub/firefox/releases/${version}/`;
+      const digest = await this.checksum(base + 'SHA256SUMS', `${platform}/${locale}/${filename}`);
+      if (!digest) throw new Error('Firefox yükleyicisinin resmi SHA-256 özeti bulunamadı.');
+      return { url: `${base}${platform}/${locale}/${encodeURIComponent(filename)}`, name: filename, digest, version: info.latest };
     }
     if (info.provider === 'chrome') {
       if (row.package_id && row.catalog_latest === info.latest) return null;

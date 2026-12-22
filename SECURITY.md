@@ -6,9 +6,7 @@ Security fixes target the latest stable release in the 1.x series, starting with
 
 ## Reporting a vulnerability
 
-This repository is currently private. Collaborators should open an [issue in this private repository](https://github.com/Taxperia/UpdatePilot/issues/new) and notify the repository owner, `@Taxperia`. Reports are visible to people who can access the repository; they are not confidential from other collaborators.
-
-If the repository becomes public, do not use public issues for vulnerability details. Use GitHub's **Report a vulnerability** feature in the Security tab when it is enabled, or an existing private communication channel with the maintainer. Private vulnerability reporting is not currently enabled for this private repository.
+Do not use public issues for vulnerability details. Open the repository's [Security tab](https://github.com/Taxperia/UpdatePilot/security) and use **Report a vulnerability**. If that button is not available, open an [issue](https://github.com/Taxperia/UpdatePilot/issues/new) that only asks for a private contact channel, without describing the problem.
 
 Include:
 
@@ -26,10 +24,11 @@ Do not include access tokens or live secrets. Keep exploit details private until
 - Application discovery reads Windows application records. Downloaded installers are not executed automatically, including when automatic downloads are enabled.
 - Direct downloads require HTTPS, including redirect targets. Incomplete or rejected downloads are removed.
 - Node.js packages require a matching checksum from the publisher's official `SHASUMS256.txt` file. WinGet download hash verification remains enabled.
-- GitHub asset SHA-256 digests are verified when provided. A manual download without a supplied digest has no independent checksum guarantee. HTTPS and checksums do not establish that an installer is safe to execute.
+- Firefox packages require a matching checksum from Mozilla's `SHA256SUMS` file. GitHub asset SHA-256 digests are verified when provided. The evergreen Chrome installer, manual downloads and GitHub assets without a digest have no independent checksum; the interface and the history mark them as not verified. HTTPS and checksums do not establish that an installer is safe to execute.
 - Release executables are not code signed. `SHA256SUMS.txt` detects a mismatch with the published artifact; it is not a digital signature or proof of publisher identity.
 - User-assigned repositories and manual download URLs are chosen by the user. Verify the publisher and package before running an installer.
-- Local configuration may contain a GitHub token in plain text. The token is not exposed to the renderer, but local file access must be protected. Redact configuration before sharing it and use a token with only the permissions required.
+- Downloaded installers carry the Windows "downloaded from the internet" mark, so SmartScreen can check them when they are opened.
+- An optional GitHub token is encrypted for the current Windows user before it is saved and is never sent to the renderer. If Windows encryption is unavailable, it is stored in plain text. A token without permissions is sufficient.
 
 ## Dependency checks
 

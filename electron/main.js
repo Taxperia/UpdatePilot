@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, shell, Notification, dialog, Tray, Menu, nativeImage, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Notification, dialog, Tray, Menu, nativeImage, nativeTheme, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -107,6 +107,7 @@ async function request(endpoint, body) {
     case '/api/manual/delete': return state.deleteManual(data.id);
     case '/api/settings': return applySettings(data);
     case '/api/settings/reset': return applySettings({}, true);
+    case '/api/token': return state.setToken(data.token);
     case '/api/notifications/test': return { ok:true, ...await desktop.show({kind:'test'}, true) };
     case '/api/clear_history': state.storage.clearHistory(); return { ok: true };
     case '/api/suggest': return { items: await state.github.suggest(url.searchParams.get('q') || '', state.cfg.settings.token) };
@@ -132,7 +133,8 @@ function csvCell(value) {
 async function start() {
   const errors = [];
   if (process.platform === 'win32' && typeof app.setToastActivatorCLSID === 'function') app.setToastActivatorCLSID(qa ? '{1A76D964-CF50-45D8-A25A-0A97F0D78432}' : '{02BDF85D-2109-4E75-88B8-31A9EB585A99}');
-  const storage = qa ? new Storage({ dataDir: path.join(qaDir, 'data'), downloadDir: path.join(qaDir, 'downloads') }) : new Storage({ downloadDir: path.join(app.getPath('downloads'), 'UpdatePilot') });
+  const vault = safeStorage.isEncryptionAvailable() ? { encrypt:value => safeStorage.encryptString(value).toString('base64'), decrypt:value => safeStorage.decryptString(Buffer.from(value,'base64')) } : null;
+  const storage = qa ? new Storage({ dataDir: path.join(qaDir, 'data'), downloadDir: path.join(qaDir, 'downloads'), vault }) : new Storage({ vault, downloadDir: path.join(app.getPath('downloads'), 'UpdatePilot') });
   state = new AppState({ storage, notify:event => { if (!qa) return desktop.show(event).catch(() => {}); } });
   nativeTheme.themeSource = state.cfg.settings.theme;
   desktop = new DesktopServices({ app, shell, Notification, settings:() => state.cfg.settings, activate:activateNotification,

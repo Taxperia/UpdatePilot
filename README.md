@@ -20,7 +20,7 @@ Releases include a source archive and `SHA256SUMS.txt`. Calculate the executable
 Get-FileHash .\UpdatePilot-1.0.0-x64.exe -Algorithm SHA256
 ```
 
-Compare the result with `SHA256SUMS.txt`. The executable is not code signed; a checksum checks file integrity, not publisher identity. Downloads require repository access while the repository is private.
+Compare the result with `SHA256SUMS.txt`. The executable is not code signed; a checksum checks file integrity, not publisher identity.
 
 ## Features
 

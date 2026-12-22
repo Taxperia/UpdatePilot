@@ -98,11 +98,14 @@ test('untrusted download hosts in publisher responses are refused', async () => 
   await assert.rejects(official.check({ name: 'Cursor (User)', architecture: 'x64' }), /sunucusu/);
 });
 test('Firefox release and ESR channels remain distinct and preserve language', async () => {
-  const official = new OfficialSources(null, async () => new Response(JSON.stringify({ LATEST_FIREFOX_VERSION: '157.0.1', FIREFOX_ESR: '140.17.0esr', FIREFOX_ESR_NEXT: '153.4.0esr' })));
+  const hash = 'a'.repeat(64); let sums = `${hash}  win64/tr/Firefox Setup 153.4.0esr.exe\n${'b'.repeat(64)}  win64/en-US/Firefox Setup 153.4.0esr.exe`;
+  const official = new OfficialSources(null, async url => new Response(url.endsWith('/153.4.0esr/SHA256SUMS') ? sums : JSON.stringify({ LATEST_FIREFOX_VERSION: '157.0.1', FIREFOX_ESR: '140.17.0esr', FIREFOX_ESR_NEXT: '153.4.0esr' })));
   const row = { name: 'Mozilla Firefox ESR (x64 tr)', package_id: 'Mozilla.Firefox.ESR', architecture: 'x64' };
   row.official_data = await official.check(row);
   assert.equal(row.official_data.latest, '153.4.0');
   const asset = await official.asset(row); assert.match(asset.url, /153\.4\.0esr\/win64\/tr\//);
+  assert.equal(asset.digest, 'sha256:' + hash);
+  sums = ''; await assert.rejects(official.asset(row), /SHA-256/);
 });
 test('official APIs are cached only within a single check batch', async () => {
   let requests = 0;

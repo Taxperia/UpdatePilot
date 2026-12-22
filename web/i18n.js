@@ -211,6 +211,7 @@
     event_manuel_silindi: ['Manual package deleted', 'Manuelles Paket gelöscht', 'Paquet manuel supprimé', 'Manuel paket silindi'],
     event_isaretlendi: ['Marked as installed', 'Als installiert markiert', 'Marquée comme installée', 'Kuruldu olarak işaretlendi'],
     event_indirildi: ['Package downloaded', 'Paket heruntergeladen', 'Paquet téléchargé', 'Paket indirildi'],
+    event_indirildi_dogrulanmadi: ['Package downloaded, not verified', 'Paket heruntergeladen, nicht verifiziert', 'Paquet téléchargé, non vérifié', 'Paket indirildi, doğrulanmadı'],
     event_tarama: ['App scan', 'App-Scan', 'Analyse des applications', 'Uygulama taraması'],
     event_hata: ['Error', 'Fehler', 'Erreur', 'Hata'],
     event_notification_error: ['Notification error', 'Benachrichtigungsfehler', 'Erreur de notification', 'Bildirim hatası'],
@@ -226,6 +227,14 @@
     folder_missing: ['The installation folder is not recorded.', 'Der Installationsordner ist nicht hinterlegt.', 'Le dossier d’installation n’est pas enregistré.', 'Kurulum klasörü kayıtlı değil.'],
     invalid_repo: ['Use the repository format owner/project.', 'Repository-Format inhaber/projekt verwenden.', 'Utilisez le format propriétaire/projet.', 'kullanici/depo biçimini kullanın.'],
     unavailable: ['Unavailable', 'Nicht verfügbar', 'Indisponible', 'Kullanılamıyor'],
+    download_unverified: ['{name} downloaded, but the publisher provides no checksum. Check its digital signature before running it.', '{name} heruntergeladen, aber der Herausgeber bietet keine Prüfsumme an. Prüfen Sie vor dem Start die digitale Signatur.', '{name} téléchargé, mais l’éditeur ne fournit pas de somme de contrôle. Vérifiez sa signature numérique avant de l’exécuter.', '{name} indirildi ancak yayıncı doğrulama özeti sunmuyor. Çalıştırmadan önce dijital imzasını denetleyin.'],
+    github_token: ['GitHub token', 'GitHub-Token', 'Jeton GitHub', 'GitHub token'],
+    github_token_desc: ['Optional. Raises the hourly request limit for GitHub checks. A token without any permissions is enough.', 'Optional. Erhöht das stündliche Anfragelimit für GitHub-Prüfungen. Ein Token ohne Berechtigungen genügt.', 'Facultatif. Augmente la limite horaire de requêtes GitHub. Un jeton sans autorisation suffit.', 'İsteğe bağlı. GitHub kontrollerinin saatlik istek sınırını artırır. Hiçbir yetkisi olmayan bir token yeterlidir.'],
+    github_token_saved: ['A token is saved. Enter a new one to replace it.', 'Ein Token ist gespeichert. Geben Sie zum Ersetzen einen neuen ein.', 'Un jeton est enregistré. Saisissez-en un nouveau pour le remplacer.', 'Bir token kayıtlı. Değiştirmek için yenisini girin.'],
+    github_token_stored: ['Token saved', 'Token gespeichert', 'Jeton enregistré', 'Token kaydedildi'],
+    github_token_removed: ['Token removed', 'Token entfernt', 'Jeton supprimé', 'Token kaldırıldı'],
+    github_token_invalid: ['The GitHub token is invalid or has expired.', 'Das GitHub-Token ist ungültig oder abgelaufen.', 'Le jeton GitHub est invalide ou a expiré.', 'GitHub token geçersiz veya süresi dolmuş.'],
+    github_limit: ['GitHub request limit reached. Add a token under Settings > Advanced or try again later.', 'GitHub-Anfragelimit erreicht. Fügen Sie unter Einstellungen > Erweitert ein Token hinzu oder versuchen Sie es später erneut.', 'Limite de requêtes GitHub atteinte. Ajoutez un jeton dans Paramètres > Avancé ou réessayez plus tard.', 'GitHub istek sınırı aşıldı. Ayarlar > Gelişmiş bölümünden token ekleyin veya daha sonra deneyin.'],
     native_warning: ['Windows may hide banners when Do Not Disturb is enabled.', 'Windows kann Banner im Modus „Nicht stören“ ausblenden.', 'Windows peut masquer les bannières en mode Ne pas déranger.', 'Rahatsız etmeyin açıkken Windows bildirim başlıklarını gizleyebilir.']
   };
   function translate(language, key, params = {}) {
@@ -240,7 +249,9 @@
     'Resmi sürüm için uygun Windows kurulum dosyası bulunamadı.': 'no_installer',
     'Katalog kurulu sürümden eski; eski paket indirilmeyecek.': 'old_package', 'HTTPS indirme bağlantısı gerekli.': 'https_required',
     'Klasör kayıtlı değil.': 'folder_missing', 'Depoyu kullanici/depo biçiminde girin.': 'invalid_repo',
-    'Ad ve depo ya da indirme bağlantısı gerekli.': 'field_required'
+    'Ad ve depo ya da indirme bağlantısı gerekli.': 'field_required',
+    'GitHub token geçersiz veya süresi dolmuş.': 'github_token_invalid', 'GitHub token biçimi geçersiz.': 'github_token_invalid',
+    'GitHub istek sınırı aşıldı. Ayarlardan token ekleyin veya daha sonra deneyin.': 'github_limit'
   };
   function translateError(language, value) {
     const message = value?.message || String(value || '');
