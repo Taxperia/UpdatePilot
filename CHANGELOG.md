@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Mark downloaded installers as coming from the internet so that SmartScreen checks them.
+- Verify Firefox installers with Mozilla's published checksums and mark downloads without a checksum as not verified.
+- Add a GitHub token field under Settings > Advanced; the token is encrypted for the current Windows user.
+- Read the history file once instead of every second and keep the latest 5,000 entries.
+- Update Electron and the packaging tools.
+
 ## 1.0.0 — 2026-10-11
 
 First GitHub release of the Node.js / Electron desktop application.

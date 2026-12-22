@@ -28,7 +28,7 @@ async function validateSettings({window,state,desktop,directory,native = false})
   for (const name of ['general','appearance','updates','notifications','language','advanced']) {
     await section(name);
     const result = await execute('({heading:document.querySelector("#settings-content h3").textContent,text:document.querySelector(".settings-modal").textContent})');
-    assert.equal(result.heading,translate('en',name === 'updates' ? 'settings_updates' : name)); assert.equal(/GitHub|Data and folders|Storage/i.test(result.text),false);
+    assert.equal(result.heading,translate('en',name === 'updates' ? 'settings_updates' : name)); assert.equal((name === 'advanced' ? /Data and folders|Storage/i : /GitHub|Data and folders|Storage/i).test(result.text),false);
     report.sections.push(name); await screenshot('settings-' + name);
   }
   await section('appearance'); await preference('theme','light');

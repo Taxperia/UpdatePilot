@@ -14,6 +14,17 @@ function safeFilename(value) {
   if (!name || name === '.' || /^\.{1,2}$/.test(name) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) return 'paket.bin';
   return name.slice(0, 180);
 }
+// Windows, bu işareti taşıyan dosyaları SmartScreen ile denetler. fetch ile inen dosyalarda kendiliğinden oluşmaz.
+function zoneIdentifier(source) {
+  const url = new URL(source);
+  return `[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=${url.origin + url.pathname}\r\n`;
+}
+function markFromInternet(file, source) {
+  if (process.platform !== 'win32') return;
+  try { fs.writeFileSync(file + ':Zone.Identifier', zoneIdentifier(source)); }
+  catch { /* FAT ve bazı ağ sürücüleri ek veri akışını desteklemez. */ }
+}
+const hasDigest = asset => /^sha256:[a-f0-9]{64}$/i.test(asset?.digest || '');
 async function downloadFile(asset, directory, onProgress = () => {}) {
   let url = httpsUrl(asset.url);
   fs.mkdirSync(directory, { recursive: true });
@@ -52,7 +63,8 @@ async function downloadFile(asset, directory, onProgress = () => {}) {
     if (total && total !== received) throw new Error('İndirme eksik; paket kaydedilmedi.');
     if (!received) throw new Error('İndirilen dosya boş.');
     const digest = hash.digest('hex');
-    if (asset.digest?.startsWith('sha256:') && digest !== asset.digest.slice(7).toLowerCase()) throw new Error('Dosyanın SHA-256 doğrulaması başarısız.');
+    if (hasDigest(asset) && digest !== asset.digest.slice(7).toLowerCase()) throw new Error('Dosyanın SHA-256 doğrulaması başarısız.');
+    markFromInternet(temp, asset.url);
     fs.renameSync(temp, target); temp = null;
     return target;
   } finally {
@@ -60,4 +72,4 @@ async function downloadFile(asset, directory, onProgress = () => {}) {
     if (temp && fs.existsSync(temp)) fs.unlinkSync(temp);
   }
 }
-module.exports = { downloadFile, safeFilename, httpsUrl };
+module.exports = { downloadFile, safeFilename, httpsUrl, hasDigest, zoneIdentifier, markFromInternet };

@@ -20,10 +20,10 @@
     "dist": "electron-builder --win portable"
   },
   "devDependencies": {
-    "electron": "44.7.0",
-    "electron-builder": "26.15.3"
+    "electron": "44.13.3",
+    "electron-builder": "26.18.0"
   },
-  "overrides": { "sprintf-js": "1.1.4" },
+  "overrides": { "sprintf-js": "1.1.4", "tar": "^8.1.12", "plist": "^5.0.1", "semver@7": "^7.8.6", "minimatch@9": "^11.0.21", "minimatch@10": "^11.0.21", "cross-spawn": "^7.1.1" },
   "build": {
     "appId": "com.updatepilot.desktop",
     "productName": "UpdatePilot",

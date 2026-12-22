@@ -101,7 +101,7 @@ function renderAll() {
   $('#last-check-chip').textContent = t('last_check', { time:relative(state.last_check) });
   for (const [name, download] of Object.entries(state.downloads || {})) {
     const signature = name + '|' + download.msg;
-    if (!download.running && !seenDownloads.has(signature)) { seenDownloads.add(signature); toast(t(download.error || !download.path ? 'download_failed' : 'download_done', { name }), download.error || !download.path ? 'err' : ''); }
+    if (!download.running && !seenDownloads.has(signature)) { seenDownloads.add(signature); toast(t(download.error || !download.path ? 'download_failed' : download.verified ? 'download_done' : 'download_unverified', { name }), download.error || !download.path ? 'err' : ''); }
   }
   if (state.summary?.ts !== lastSummary) { lastSummary = state.summary?.ts; if (state.summary?.updates) toast(t('update_count', { count:state.summary.updates })); }
   renderDash(); renderPrograms(); renderManual(); renderHistory(); updateDrawerLive();
@@ -124,7 +124,7 @@ function renderManual() {
   const rows = state.rows.filter(r => r.is_manual); $('#manual-empty').hidden = !!rows.length;
   $('#tbl-manual tbody').innerHTML = rows.map(row => `<tr><td><b>${esc(row.name)}</b></td><td class="mono">${esc(row.version || '—')}</td><td>${pill(row)}</td><td title="${esc(versionTitle(row))}">${esc(row.latest || '—')}</td><td title="${esc(row.url || row.repo)}">${esc(row.repo || row.url || '—')}</td><td title="${esc(row.notes)}">${esc(row.notes || '—')}</td><td class="t-right">${button('detail',row.key,'eye','detail')}${button('download',row.key,'download','download',downloadDisabled(row))}${button('manual-edit',row.key,'settings','edit')}</td></tr>`).join('');
 }
-const groups = { updates:['guncelleme_bulundu','program_guncellendi','isaretlendi'], scans:['tarama'], downloads:['indirildi'], other:['yoksayildi','yoksayma_kaldirildi','manuel_eklendi','manuel_silindi','hata','notification_error'] };
+const groups = { updates:['guncelleme_bulundu','program_guncellendi','isaretlendi'], scans:['tarama'], downloads:['indirildi','indirildi_dogrulanmadi'], other:['yoksayildi','yoksayma_kaldirildi','manuel_eklendi','manuel_silindi','hata','notification_error'] };
 function renderHistory() {
   const rows = (state.history || []).filter(row => histFilter === 'all' || groups[histFilter]?.includes(row.type)); $('#history-empty').hidden = !!rows.length;
   $('#tbl-history tbody').innerHTML = rows.map(row => `<tr><td class="mono">${esc(dateText(row.ts))}</td><td>${esc(row.program)}</td><td>${esc(t('event_' + row.type))}</td><td class="mono" title="${esc(row.detail)}">${esc(row.detail || '—')}</td></tr>`).join('');
@@ -161,6 +161,13 @@ function switchPage(next) {
 }
 function preferenceRow(key, title, desc) { return `<div class="setting-row"><div class="setting-copy"><b>${esc(t(title))}</b><p>${esc(t(desc))}</p></div><label class="switch"><input type="checkbox" data-pref="${key}" ${state.settings[key] ? 'checked' : ''} aria-label="${esc(t(title))}"><i></i></label></div>`; }
 function selectRow(key, title, desc, options, id = '') { return `<div class="setting-row"><div class="setting-copy"><b>${esc(t(title))}</b><p>${esc(t(desc))}</p></div><select data-pref="${key}" ${id ? `id="${id}"` : ''} aria-label="${esc(t(title))}">${options.map(([value,label]) => `<option value="${value}" ${String(state.settings[key]) === String(value) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`; }
+function tokenRow() {
+  const saved = state.settings.has_token;
+  return `<form class="setting-row" id="token-form"><div class="setting-copy"><b>${esc(t('github_token'))}</b><p>${esc(t(saved ? 'github_token_saved' : 'github_token_desc'))}</p></div><div class="token-field"><input type="password" name="token" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="${esc(t('github_token'))}"><button class="btn">${esc(t('save'))}</button>${saved ? `<button type="button" class="btn" data-act="remove-token">${esc(t('delete'))}</button>` : ''}</div></form>`;
+}
+async function saveToken(token) {
+  const result = await api('/api/token',{token}); state.settings = result.settings; renderSettings(); toast(t(token ? 'github_token_stored' : 'github_token_removed'));
+}
 function languageRow() { return selectRow('language','app_language','language_desc',Object.entries(I18N.languages).map(([key,value]) => [key,value.name]),'settings-language'); }
 function renderSettings() {
   const content = $('#settings-content'), focusedPreference = document.activeElement?.dataset.pref; const sectionKey = settingsTab === 'updates' ? 'settings_updates' : settingsTab;
@@ -170,7 +177,7 @@ function renderSettings() {
   if (settingsTab === 'updates') html += preferenceRow('auto_check','auto_check','auto_check_desc') + preferenceRow('auto_refresh','auto_refresh','auto_refresh_desc') + selectRow('check_interval','interval','interval_desc',[15,60,360,1440].map(value => [value,t('interval_' + value)])) + preferenceRow('auto_download','auto_download','auto_download_desc') + preferenceRow('skip_prerelease','skip_pre','skip_pre_desc');
   if (settingsTab === 'notifications') html += preferenceRow('toasts','windows_notifications','windows_notifications_desc') + preferenceRow('notify_downloads','notify_downloads','notify_downloads_desc') + preferenceRow('notify_errors','notify_errors','notify_errors_desc') + `<div class="setting-row"><div class="setting-copy"><b>${esc(t('test_notification'))}</b><p>${esc(t('notifications_hint'))}</p></div><button class="btn" data-act="test-notification">${icon('bell')}${esc(t('test_notification'))}</button></div><p class="notification-status" id="notification-status">${esc(state.desktop?.notifications?.last_error || t('native_warning'))}</p>`;
   if (settingsTab === 'language') html += languageRow();
-  if (settingsTab === 'advanced') html += preferenceRow('include_user_scope','user_scope','user_scope_desc') + `<div class="setting-row"><div class="setting-copy"><b>${esc(t('quit'))}</b><p>${esc(t('app_sub'))}</p></div><button class="btn" data-act="quit">${esc(t('quit'))}</button></div>`;
+  if (settingsTab === 'advanced') html += preferenceRow('include_user_scope','user_scope','user_scope_desc') + tokenRow() + `<div class="setting-row"><div class="setting-copy"><b>${esc(t('quit'))}</b><p>${esc(t('app_sub'))}</p></div><button class="btn" data-act="quit">${esc(t('quit'))}</button></div>`;
   content.innerHTML = html; $$('[data-settings-tab]').forEach(el => { el.classList.toggle('active', el.dataset.settingsTab === settingsTab); el.setAttribute('aria-current', el.dataset.settingsTab === settingsTab ? 'page' : 'false'); });
   $('#settings-overlay').dataset.language = language; $('#settings-status').textContent = t('autosaved');
   if (focusedPreference) $(`[data-pref="${focusedPreference}"]`,content)?.focus();
@@ -227,6 +234,7 @@ const ACTIONS = {
   'delete-manual': async key => { const row = rowById(key); if (confirm(t('confirm_delete',{name:row.name}))) { await api('/api/manual/delete',{id:Number(key.slice(2))}); closeDrawer(); } },
   menu: openMenu,
   'reset-settings': async () => { const result = await api('/api/settings/reset',{}); state.settings = result.settings; applyPreferences(); renderAll(); renderSettings(); toast(t('reset_done')); },
+  'remove-token': () => saveToken(''),
   'test-notification': async (_key,el) => { el.disabled = true; try { const result = await api('/api/notifications/test',{}); const text = t(result.shown ? 'notification_sent' : 'notification_pending'); $('#notification-status').textContent = text; toast(text); } finally { el.disabled = false; } }
 };
 document.addEventListener('click', event => {
@@ -244,6 +252,11 @@ $('#backdrop').addEventListener('click',closeDrawer);
 $('#settings-overlay').addEventListener('click', event => { if (event.target === event.currentTarget) closeSettings(); });
 $('#modal-root').addEventListener('click',event => { if (event.target === event.currentTarget) closeModal(); });
 document.addEventListener('submit', async event => {
+  if (event.target.id === 'token-form') {
+    event.preventDefault(); const token = new FormData(event.target).get('token').trim(); if (!token) return;
+    try { await saveToken(token); } catch (error) { toast(errorText(error),'err'); }
+    return;
+  }
   if (event.target.id !== 'manual-form') return; event.preventDefault();
   const fields = Object.fromEntries(new FormData(event.target));
   const data = {name:fields.name,version:fields.version,repo:fields.repository,latest:fields.latest,url:fields.download_url,notes:fields.notes}; if (event.target.dataset.id) data.id = Number(event.target.dataset.id);

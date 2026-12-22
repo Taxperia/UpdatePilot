@@ -8,8 +8,8 @@ const crypto = require('node:crypto');
 const { compare } = require('../src/versioning');
 const { parseList, parseShow, matchPackage, Winget } = require('../src/winget');
 const { pickAsset, repoName } = require('../src/github');
-const { safeFilename, httpsUrl, downloadFile } = require('../src/download');
-const { Storage } = require('../src/storage');
+const { safeFilename, httpsUrl, downloadFile, zoneIdentifier } = require('../src/download');
+const { Storage, HISTORY_LIMIT } = require('../src/storage');
 const { AppState } = require('../src/app-state');
 function temp(t) { const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'updatepilot-test-')); t.after(() => fs.rmSync(directory, { recursive: true, force: true })); return directory; }
 function storage(t) { const directory = temp(t); return new Storage({ dataDir: path.join(directory, 'data'), downloadDir: path.join(directory, 'downloads') }); }
@@ -158,4 +158,55 @@ test('bad hashes and HTML download pages leave no completed installer', async t 
   global.fetch = async () => new Response('<html>', { headers: { 'content-type': 'text/html' } });
   await assert.rejects(downloadFile({ url: 'https://example.com/setup.exe' }, directory), /web sayfası/);
   assert.equal(fs.readdirSync(directory).length, 0);
+});
+test('downloaded installers carry the internet zone without private query values', async t => {
+  assert.equal(zoneIdentifier('https://example.com/a.exe?token=secret'), '[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/a.exe\r\n');
+  if (process.platform !== 'win32') return;
+  const original = global.fetch; t.after(() => { global.fetch = original; });
+  global.fetch = async () => new Response('installer', { headers: { 'content-type': 'application/octet-stream' } });
+  const target = await downloadFile({ url: 'https://example.com/setup.exe' }, temp(t));
+  assert.match(fs.readFileSync(target + ':Zone.Identifier', 'utf8'), /ZoneId=3/);
+});
+test('downloads without a publisher checksum are reported as not verified', async t => {
+  for (const [digest, verified] of [['', false], ['sha512:' + 'a'.repeat(128), false], ['sha256:' + 'a'.repeat(64), true]]) {
+    const state = app(t, { github: { latest: async () => ({ version: '2.0', url: 'https://example.com', name: '2.0', assets: [{ name: 'setup-x64.exe', url: 'https://example.com/setup-x64.exe', digest }] }) }, download: async () => 'C:\\setup.exe' });
+    state.cfg.repos.App = 'owner/app'; state.startScan(); await state.idle(); state.startDownload('App'); await state.idle();
+    assert.equal(state.downloads.App.verified, verified);
+    assert.equal(state.storage.history()[0].type, verified ? 'indirildi' : 'indirildi_dogrulanmadi');
+  }
+});
+const vault = { encrypt: value => Buffer.from([...value].reverse().join('')).toString('base64'), decrypt: value => { const text = Buffer.from(value, 'base64').toString(); if (text.startsWith('!')) throw new Error('locked'); return [...text].reverse().join(''); } };
+test('the GitHub token is encrypted, including copies left by earlier versions', t => {
+  const plain = storage(t); fs.writeFileSync(plain.configPath, JSON.stringify({ settings: { token: 'plain-secret' }, repos: { App: 'owner/app' } }));
+  const store = new Storage({ dataDir: plain.dataDir, downloadDir: plain.downloadDir, vault });
+  assert.equal(store.load().settings.token, 'plain-secret');
+  for (const file of fs.readdirSync(store.dataDir)) assert.doesNotMatch(fs.readFileSync(path.join(store.dataDir, file), 'utf8'), /plain-secret/);
+  assert.equal(store.load().settings.token, 'plain-secret'); assert.equal(store.load().repos.App, 'owner/app');
+});
+test('a token encrypted for another Windows account is kept until it is replaced', t => {
+  const plain = storage(t), sealed = Buffer.from('!other').toString('base64');
+  fs.writeFileSync(plain.configPath, JSON.stringify({ settings: { token_encrypted: sealed } }));
+  const store = new Storage({ dataDir: plain.dataDir, downloadDir: plain.downloadDir, vault }), config = store.load();
+  assert.equal(config.settings.token, ''); store.save(config);
+  assert.equal(JSON.parse(fs.readFileSync(store.configPath, 'utf8')).settings.token_encrypted, sealed);
+  config.settings.token = 'new'; store.save(config); assert.equal(store.load().settings.token, 'new');
+});
+test('tokens are validated before saving and never returned to the interface', async t => {
+  const checked = [], state = app(t, { github: { verifyToken: async token => { checked.push(token); if (token.endsWith('bad')) throw new Error('GitHub token geçersiz veya süresi dolmuş.'); } } });
+  const good = 'github_pat_' + 'a'.repeat(30);
+  await assert.rejects(state.setToken('short'), /biçimi/); await assert.rejects(state.setToken(good + 'bad'), /geçersiz/);
+  assert.equal(state.publicSettings().has_token, false);
+  const result = await state.setToken(` ${good} `); assert.equal(result.settings.has_token, true);
+  assert.doesNotMatch(JSON.stringify([result, state.state()]), /github_pat_/); assert.equal(state.cfg.settings.token, good);
+  await state.setToken(''); assert.equal(state.publicSettings().has_token, false); assert.equal(checked.length, 2);
+});
+test('history is read once and trimmed to its limit', t => {
+  const store = storage(t);
+  fs.writeFileSync(store.historyPath, Array.from({ length: HISTORY_LIMIT + 10 }, (_, i) => JSON.stringify({ type: 'tarama', program: String(i) })).join('\n') + '\nbozuk\n');
+  assert.equal(store.history()[0].program, String(HISTORY_LIMIT + 9));
+  assert.ok(fs.readFileSync(store.historyPath, 'utf8').trim().split('\n').length <= HISTORY_LIMIT);
+  const read = t.mock.method(fs, 'readFileSync'); store.history(); store.append('hata', 'son'); assert.equal(store.history(1)[0].program, 'son');
+  assert.equal(read.mock.callCount(), 0); read.mock.restore();
+  assert.equal(new Storage({ dataDir: store.dataDir, downloadDir: store.downloadDir }).history(1)[0].program, 'son');
+  store.clearHistory(); assert.deepEqual(store.history(), []);
 });

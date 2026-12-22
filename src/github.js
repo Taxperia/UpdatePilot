@@ -19,6 +19,7 @@ class GitHub {
     const result = await fetch('https://api.github.com' + endpoint, { headers, signal: AbortSignal.timeout(30000) });
     if (result.headers.has('x-ratelimit-remaining')) this.remaining = Number(result.headers.get('x-ratelimit-remaining'));
     if (!result.ok) {
+      if (result.status === 401) throw new Error('GitHub token geçersiz veya süresi dolmuş.');
       if (result.status === 403 || result.status === 429) throw new Error('GitHub istek sınırı aşıldı. Ayarlardan token ekleyin veya daha sonra deneyin.');
       throw new Error('GitHub isteği başarısız: HTTP ' + result.status);
     }
@@ -33,10 +34,17 @@ class GitHub {
     if (!latest) throw new Error('Karşılaştırılabilir bir sürüm yayımlanmamış.');
     return latest;
   }
+  async verifyToken(token) { await this.request('/rate_limit', token); }
   async suggest(query, token) {
     const data = await this.request('/search/repositories?q=' + encodeURIComponent(query + ' in:name') + '&sort=stars&per_page=5', token);
     return (data.items || []).map(item => ({ full_name: item.full_name, description: item.description, stars: item.stargazers_count }));
   }
+}
+/** Token'ı biçimine göre denetler; boş değer token'ı kaldırır. */
+function cleanToken(value) {
+  const token = String(value ?? '').trim();
+  if (token && !/^[A-Za-z0-9_]{20,255}$/.test(token)) throw new Error('GitHub token biçimi geçersiz.');
+  return token;
 }
 function pickAsset(assets, architecture = process.arch) {
   const arch = architecture === 'ia32' ? 'x86' : architecture;
@@ -55,4 +63,4 @@ function pickAsset(assets, architecture = process.arch) {
   }).sort((a, b) => b.score - a.score);
   return scored[0]?.asset || null;
 }
-module.exports = { GitHub, repoName, pickAsset };
+module.exports = { GitHub, repoName, cleanToken, pickAsset };

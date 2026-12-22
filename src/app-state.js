@@ -4,9 +4,9 @@ const path = require('node:path');
 const { Storage } = require('./storage');
 const { scanInstalled } = require('./scanner');
 const { Winget, matchPackage, cleanOutput } = require('./winget');
-const { GitHub, repoName, pickAsset } = require('./github');
+const { GitHub, repoName, cleanToken, pickAsset } = require('./github');
 const { compare } = require('./versioning');
-const { downloadFile, httpsUrl, safeFilename } = require('./download');
+const { downloadFile, httpsUrl, safeFilename, hasDigest, markFromInternet } = require('./download');
 const { OfficialSources } = require('./official-sources');
 const { DEFAULT_PREFERENCES, preferenceChanges } = require('./preferences');
 const now = () => new Date().toISOString();
@@ -191,11 +191,15 @@ class AppState {
             if (match) progress(match.at(-1));
             else progress('Paket indiriliyor ve doğrulanıyor…');
           });
-          if (!fs.readdirSync(staging).some(name => /\.(exe|msi|msix|appx|msixbundle|appxbundle|zip)$/i.test(name))) throw new Error('WinGet tamamlandı fakat kurulum dosyası bulunamadı.');
+          const installers = fs.readdirSync(staging).filter(name => /\.(exe|msi|msix|appx|msixbundle|appxbundle|zip)$/i.test(name));
+          for (const name of installers) markFromInternet(path.join(staging, name), snapshot.latest_url || 'https://github.com/microsoft/winget-pkgs');
+          if (!installers.length) throw new Error('WinGet tamamlandı fakat kurulum dosyası bulunamadı.');
           fs.renameSync(staging, directory); staging = null; target = directory;
         } else target = await this.download(asset, this.storage.downloadDir, progress);
-        this.storage.append('indirildi', row.name, target);
-        this.downloads[row.name] = { msg: 'Tamamlandı: ' + target, running: false, path: target, version: asset?.version || snapshot.latest };
+        // WinGet özeti kendisi doğrular; diğer indirmelerde yayıncı özeti yoksa kullanıcı uyarılır.
+        const verified = !asset || hasDigest(asset);
+        this.storage.append(verified ? 'indirildi' : 'indirildi_dogrulanmadi', row.name, target);
+        this.downloads[row.name] = { msg: 'Tamamlandı: ' + target, running: false, path: target, verified, version: asset?.version || snapshot.latest };
         this.sendNotification({ kind:'download', name:row.name, key:row.key, version:asset?.version || snapshot.latest, path:target });
       } catch (error) {
         // Only remove this job's freshly created staging directory under Downloads/UpdatePilot.
@@ -260,14 +264,21 @@ class AppState {
   }
   settings(data) {
     Object.assign(this.cfg.settings, preferenceChanges(data));
-    this.save(); const { token, ...settings } = this.cfg.settings; return { ok:true, settings };
+    this.save(); return { ok:true, settings: this.publicSettings() };
+  }
+  /** Token arayüze gönderilmez; yalnızca kayıtlı olup olmadığı bildirilir. */
+  publicSettings() { const { token, ...settings } = this.cfg.settings; return { ...settings, has_token: !!token }; }
+  async setToken(value) {
+    const token = cleanToken(value);
+    if (token) await this.github.verifyToken(token);
+    this.storage.lockedToken = ''; this.cfg.settings.token = token; this.save();
+    return { ok:true, settings: this.publicSettings() };
   }
   resetSettings() { return this.settings(DEFAULT_PREFERENCES); }
   state() {
     const rows = this.rows().map(({ entry, catalog, assets, official_data, ...row }) => ({ ...row, assets: assets?.length || (official_data ? 1 : 0) }));
-    const { token, ...settings } = this.cfg.settings;
     return { rows, stats: { total: this.programs.length, manual: this.manual.length, update: rows.filter(p => p.status === 'update').length, ok: this.programs.filter(p => ['ok', 'catalog-ok'].includes(p.status)).length },
-      statuses: STATUS, progress: { scan: this.scanRunning, check: this.checkRunning, message: this.message, code:this.progressCode, args:this.progressArgs }, settings,
+      statuses: STATUS, progress: { scan: this.scanRunning, check: this.checkRunning, message: this.message, code:this.progressCode, args:this.progressArgs }, settings: this.publicSettings(),
       last_scan: this.cfg.last_scan, last_check: this.cfg.last_check, rate: this.github.remaining, downloads: structuredClone(this.downloads), summary: this.summary,
       history: this.storage.history(), winget: { available: this.winget.available, error: this.winget.error } };
   }
